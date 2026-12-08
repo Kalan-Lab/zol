@@ -4,7 +4,8 @@ authors = [{name="Rauf Salamzade", email="salamzader@gmail.com"}]
 version = "1.8.1"
 description = "zol suite for detection and evolutionary analysis of gene clusters"
 readme = "README.md"
-license = {text = "BSD-3-Clause"}
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 # Python dependencies only - zol also requires several non-Python programs (e.g. DIAMOND, HMMER, MUSCLE, FastTree,
 # HyPhy, skani, prodigal), so installing via bioconda / the zol_env.yml conda environment is recommended.
@@ -42,7 +43,7 @@ Documentation = "https://github.com/Kalan-Lab/zol/wiki"
 zol-suite = "zol.zol_suite:main"
 
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]

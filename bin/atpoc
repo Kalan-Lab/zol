@@ -159,7 +159,7 @@ def atpoc():
     vibrant_results_dir = myargs.vibrant_results
     phispy_results_dir = myargs.phispy_results
     genomad_results_dir = myargs.genomad_results
-    preptg_db_dir = myargs.target_genomes_db
+    preptg_db_dir = os.path.abspath(myargs.target_genomes_db) + '/'
     outdir = os.path.abspath(myargs.outdir) + '/'
     fai_options = myargs.fai_options
     use_simple_blastp_flag = myargs.use_simple_blastp

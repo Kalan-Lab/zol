@@ -147,7 +147,7 @@ def abon():
 
     antismash_results_dir = myargs.antismash_results
     gecco_results_dir = myargs.gecco_results
-    preptg_db_dir = myargs.target_genomes_db
+    preptg_db_dir = os.path.abspath(myargs.target_genomes_db) + '/'
     outdir = os.path.abspath(myargs.outdir) + '/'
     fai_options = myargs.fai_options
     use_simple_blastp_flag = myargs.use_simple_blastp

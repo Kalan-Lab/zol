@@ -602,6 +602,63 @@ def block_summary_file(summary_dir, block_index) -> str:
     return f"{summary_dir}Block_{block_index}.tsv.zst"
 
 
+def list_block_summary_files(summary_dir) -> List[str]:
+    """ All per-block DIAMOND hit summaries in summary_dir, ordered by block index. """
+    block_files = []
+    for f in os.listdir(summary_dir):
+        match = re.fullmatch(r"Block_(\d+)\.tsv\.zst", f)
+        if match:
+            block_files.append((int(match.group(1)), summary_dir + f))
+    return [path for _, path in sorted(block_files)]
+
+
+def candidate_hit_groups(summary_dir, candidate_samples, block_size=SAMPLE_BLOCK_SIZE):
+    """
+    Description:
+    Yield the DIAMOND hits of candidate target genomes, in groups covering at most block_size genomes (each genome's
+    hits are always kept together in one group). The per-block summaries are written for blocks of all target genomes
+    in the database, while candidate_samples is usually a small subset spread over many of those blocks, so every
+    summary file is read (once, in block order) and only the candidates' hits are kept; memory is bounded by one group.
+    ********************************************************************************************************************
+    Parameters:
+    - summary_dir: Directory with the per-block DIAMOND hit summaries (from process_diamond_blastp_shards).
+    - candidate_samples: Set of target genome sample names to keep hits for.
+    - block_size: The maximum number of genomes per yielded group.
+    ********************************************************************************************************************
+    Yields:
+    - Lists of [lt, hg, sample, bitscore, evalue, identity, sqlratio] hits (numeric fields as floats).
+    ********************************************************************************************************************
+    """
+    group_data: List[List[Any]] = []
+    group_samples: Set[str] = set()
+    for block_file in list_block_summary_files(summary_dir):
+        file_data: List[List[Any]] = []
+        file_samples: Set[str] = set()
+        with util.open_text_file(block_file) as drsf:
+            # Locus Tag\tHomolog Group\tSample\tBest Bitscore\tE-value\tIdentity\tQuery Length\tSubject Length
+            next(drsf, None)  # header
+            for line in drsf:
+                line = line.strip()
+                if not line:
+                    continue
+                lt, hg, sample, bitscore, evalue, identity, qlen, slen = line.split("\t")
+                if sample not in candidate_samples:
+                    continue
+                sqlratio = float(slen) / float(qlen)
+                file_data.append([lt, hg, sample, float(bitscore), float(evalue), float(identity), float(sqlratio)])
+                file_samples.add(sample)
+        if not file_samples:
+            continue
+        # a summary file never holds more than block_size genomes, so flushing first keeps groups within block_size
+        if group_samples and len(group_samples) + len(file_samples) > block_size:
+            yield group_data
+            group_data, group_samples = [], set()
+        group_data.extend(file_data)
+        group_samples.update(file_samples)
+    if group_data:
+        yield group_data
+
+
 def max_open_files() -> int:
     """
     Number of files fai may keep open at once when sharding DIAMOND hits or writing block summaries: at most
@@ -1201,10 +1258,12 @@ def identify_gc_instances(
 
         # open handle to file where expanded GCF listings will be written
         assert target_information is not None
-        # blocks must match those used when writing the per-block DIAMOND hit summaries (process_diamond_blastp_shards)
-        for block_index, block_samp_list in enumerate(sample_blocks(target_information.keys(), block_size)):
-            block_samp_set = set(block_samp_list)
-            
+        # The per-block DIAMOND hit summaries were written (process_diamond_blastp_shards) for blocks of ALL target
+        # genomes, whereas target_information only holds the candidate genomes kept after preliminary filtering - so
+        # summary blocks are read by file and their candidates' hits regrouped (see candidate_hit_groups).
+        for sample_data in candidate_hit_groups(diamond_results_summary_dir, set(target_information.keys()),
+                                                block_size):
+
             # start process of finding new BGCs
             sample_lt_to_hg = defaultdict(dict)
             sample_hgs = defaultdict(set)
@@ -1212,18 +1271,6 @@ def identify_gc_instances(
             sample_lt_to_identity = defaultdict(dict)
             sample_lt_to_sqlratio = defaultdict(dict)
             sample_lt_to_bitscore = defaultdict(dict)
-
-            sample_data = []
-            with util.open_text_file(block_summary_file(diamond_results_summary_dir, block_index)) as drsf:
-                # Locus Tag\tHomolog Group\tSample\tBest Bitscore\tE-value\tIdentity\tQuery Length\tSubject Length
-                next(drsf, None)  # header
-                for line in drsf:
-                    line = line.strip()
-                    lt, hg, sample, bitscore, evalue, identity, qlen, slen = line.split("\t")
-                    sqlratio = float(slen) / float(qlen)
-                    if sample in block_samp_set:
-                        
-                        sample_data.append([lt, hg, sample, float(bitscore), float(evalue), float(identity), float(sqlratio)])
 
             # previously was just selecting one at random since we already had selected hits based 
             # on best bitscore in process_diamond_results() - this is just if there is a tie - 

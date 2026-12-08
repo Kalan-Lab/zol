@@ -449,16 +449,20 @@ def prep_tg():
         dl = PREMADE_DOWNLOAD_LINKS[download_premade]
         dl_base = dl.split('/')[-1].split('?')[0]
         curl_download_dbs_cmd = ['curl', '-L', dl, '-o', dl_base]
-        extract_cmd = ['tar', '-zxvf', dl_base]
-        reorganize_cmd = ['mv', download_premade + '/*', '.']
+        extract_cmd = ['tar', '-zxf', dl_base]
         rm_cmd = ['rm', '-f', dl_base]
-        try: 
+        try:
             os.chdir(outdir)
-            util.run_cmd_simple(curl_download_dbs_cmd)
-            util.run_cmd_simple(extract_cmd)
+            if not util.run_cmd_simple(curl_download_dbs_cmd, log_object=log_object):
+                raise RuntimeError(f'Issue downloading premade database from: {dl}')
+            if not util.run_cmd_simple(extract_cmd, log_object=log_object):
+                raise RuntimeError(f'Issue extracting premade database archive: {dl_base}')
             if not (os.path.isdir(download_premade)):
                 raise AssertionError()
-            util.run_cmd_simple(reorganize_cmd)
+            # Move the contents of the extracted genus directory up into the output directory (done in Python rather
+            # than with "mv <genus>/* ." because commands are quoted, which would prevent shell glob expansion).
+            for item in os.listdir(download_premade):
+                shutil.move(os.path.join(download_premade, item), os.path.join(outdir, item))
             shutil.rmtree(download_premade)
             if not (os.path.isdir(outdir) and
                    os.path.isfile(outdir + 'Target_Genomes_DB.dmnd')):

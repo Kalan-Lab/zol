@@ -113,6 +113,8 @@ def salt():
     if not (os.path.isdir(fai_results_dir) and os.path.isdir(target_genomes_db)):
         sys.stderr.write("One or more of the required input directories do not exist.\n")
         sys.exit(1)
+    fai_results_dir = os.path.abspath(fai_results_dir) + '/'
+    target_genomes_db = os.path.abspath(target_genomes_db) + '/'
 
     # create output directory if needed, or warn of over-writing
     if os.path.isdir(outdir):
@@ -155,16 +157,25 @@ def salt():
     tg_concat_dmnd_db = target_genomes_db + 'Target_Genomes_DB.dmnd'
     tg_diamond_linclust_cluster_pickle_file = target_genomes_db + 'Target_Genomes_DB_clustered.pkl'
 
+    # Databases created prior to v1.6.0 (including the premade databases on Zenodo) do not have the DIAMOND
+    # linclust cluster pickle file; for those, the DIAMOND database is not redundancy-collapsed.
     rep_prot_to_nonreps = None
-    try:
-        with open(tg_diamond_linclust_cluster_pickle_file, 'rb') as handle:
-            rep_prot_to_nonreps = pickle.load(handle)
-    except Exception as e:
-        msg = 'The "Target_Genomes_DB_clustered.pkl" pickle file does not exist within the prepTG db directory specified.'
-        log_object.error(msg)
+    if os.path.isfile(tg_diamond_linclust_cluster_pickle_file):
+        try:
+            with open(tg_diamond_linclust_cluster_pickle_file, 'rb') as handle:
+                rep_prot_to_nonreps = pickle.load(handle)
+            if rep_prot_to_nonreps is not None and len(rep_prot_to_nonreps) == 0:
+                rep_prot_to_nonreps = None
+        except Exception as e:
+            msg = 'Issue reading the "Target_Genomes_DB_clustered.pkl" pickle file within the prepTG db directory specified.'
+            log_object.error(msg)
+            sys.stdout.write(msg + '\n')
+            util.report_cause()
+            sys.exit(1)
+    else:
+        msg = 'No "Target_Genomes_DB_clustered.pkl" file found in the prepTG db directory; assuming it was created prior to v1.6.0.'
+        log_object.info(msg)
         sys.stdout.write(msg + '\n')
-        util.report_cause()
-        sys.exit(1)
 
     tg_genome_list_file = target_genomes_db + 'Target_Genome_Annotation_Files.txt'
     tg_mge_annot_dir = target_genomes_db + 'MGE_Annotations/Summary_Results/'

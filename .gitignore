@@ -127,3 +127,6 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+
+# Extracted test data (from test_case.tar.gz)
+test_case/
